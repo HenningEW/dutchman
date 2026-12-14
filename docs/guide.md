@@ -1664,6 +1664,18 @@ The writer refuses excessive measurements rather than saving a design that canno
 sketch planes whose origin is outside the length range (including negative and non-finite
 coordinates) are omitted with a history loss reason.
 
+### Reading body conversion notes
+
+In the desktop report, browser HTML report, saved text report, and command-line summary,
+missing or open bodies come first in each body's component section, with the reason each
+could not be carried over as a solid. Changes naming a body or feature remain visible.
+Changed notes naming only internal face, edge, or decoder identities are collected at the end
+as **Developer details (N)**. This group starts collapsed in the desktop app and HTML;
+text reports and CLI summaries show one count line. Expand the group for the individual
+notes, or use `--verbose` in the CLI. Saved JSON retains every original loss entry.
+
+Raw diagnostic codes, numeric entity IDs, and kernel implementation notes are grouped under Developer details. The full text log includes their original wording beneath that heading. Plain-language summaries remain in Losses. The reason a design was flattened appears with the result rather than as a second Info row.
+
 ### Review a completed batch
 
 The app groups completed results so you can review both successes and problems:
