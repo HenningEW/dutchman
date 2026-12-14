@@ -20,7 +20,7 @@ dutchman-dxf = { path = "crates/dutchman-dxf", version = "0.5.3" }
 dutchman-freecad = { path = "crates/dutchman-freecad", version = "0.5.3", default-features = false }
 dutchman-solidworks = { path = "crates/dutchman-solidworks", version = "0.5.3" }
 clap = { version = "4.5", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
-dutchman-pilot = { git = "https://github.com/dutchman-cad/pilot", rev = "a91cadeeaadf22b343e936c38f9dd4fc007dcfc3" }
+dutchman-pilot = { git = "https://github.com/dutchman-cad/pilot", rev = "625ee4c403722e34009f02b953c18f724650fd5a" }
 aho-corasick = "1.1"
 # Fork stack tagged dutchman-pin-2026-12-02k2 (see the tag message).
 # The PR list is in docs/releasing.md. Move back to cadmpeg main as those PRs merge.

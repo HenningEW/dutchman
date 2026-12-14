@@ -1740,6 +1740,24 @@ pub(crate) fn validate_decoded(
         validate_neutral_for_decode(&ctx, ir, Vec::new()).map_err(|err| decode_error(&err))?;
     ctx.finish_session().map_err(|err| decode_error(&err))?;
     omit_inconsistent_history_states(ir, &mut validation.findings, report);
+    let (widened, largest) = widen_endpoint_misses(ir, &validation.findings);
+    if widened != 0 {
+        let arena = DecodeArena::new();
+        let ctx = DecodeContext::for_loaded_input(&arena, policy, input_bytes)
+            .map_err(|err| decode_error(&err))?;
+        validation =
+            validate_neutral_for_decode(&ctx, ir, Vec::new()).map_err(|err| decode_error(&err))?;
+        ctx.finish_session().map_err(|err| decode_error(&err))?;
+        omit_inconsistent_history_states(ir, &mut validation.findings, report);
+        report.push_at(
+            Stage::Project,
+            Severity::Degraded,
+            "validation",
+            format!(
+                "{widened} corner points miss their edge curves by up to {largest:.3} mm; their tolerance is widened so the design opens"
+            ),
+        );
+    }
     if !validation.is_ok() {
         let first = validation
             .findings
@@ -1762,6 +1780,75 @@ pub(crate) fn validate_decoded(
     }
 
     Ok(())
+}
+
+/// The largest gap between a corner point and its edge curve that is taken as
+/// an inaccuracy of the source rather than a wrong model, in millimetres.
+const MAX_WIDENED_GAP_MM: f64 = 1.0;
+
+/// Where the only errors are edge ends that miss their vertices by a small
+/// gap, widen the tolerance of those vertices to cover it, as CAD kernels do
+/// for imported geometry. Returns the number of vertices widened and the
+/// largest gap. Any other error, or a larger gap, widens nothing.
+fn widen_endpoint_misses(
+    ir: &mut cadmpeg_ir::CadIr,
+    findings: &[cadmpeg_ir::report::check::Finding],
+) -> (usize, f64) {
+    const RULES: [&str; 2] = [
+        "edge curve endpoints miss the edge's vertex positions by ",
+        "coedge use-curve endpoints miss the traversal vertices by ",
+    ];
+    let mut gaps = Vec::<(&str, f64)>::new();
+    for finding in findings
+        .iter()
+        .filter(|finding| finding.severity >= CadmpegSeverity::Error)
+    {
+        let gap = RULES
+            .iter()
+            .find_map(|rule| finding.message.strip_prefix(rule))
+            .and_then(|value| value.parse::<f64>().ok())
+            .filter(|gap| gap.is_finite() && *gap <= MAX_WIDENED_GAP_MM);
+        let (Some(gap), Some(entity)) = (gap, finding.entity.as_deref()) else {
+            return (0, 0.0);
+        };
+        gaps.push((entity, gap));
+    }
+    let mut vertices = std::collections::BTreeMap::<String, f64>::new();
+    let mut largest = 0.0_f64;
+    for (entity, gap) in gaps {
+        let edge_id = ir
+            .geometry
+            .coedges
+            .iter()
+            .find(|coedge| coedge.id.as_str() == entity)
+            .map_or(entity, |coedge| coedge.edge.as_str());
+        let Some(ends) = ir
+            .geometry
+            .edges
+            .iter()
+            .find(|edge| edge.id.as_str() == edge_id)
+            .and_then(|edge| edge.ends.as_ref())
+        else {
+            return (0, 0.0);
+        };
+        largest = largest.max(gap);
+        for vertex in [&ends.start, &ends.end] {
+            let widest = vertices.entry(vertex.as_str().to_owned()).or_default();
+            *widest = widest.max(gap);
+        }
+    }
+    let mut widened = 0;
+    for vertex in &mut ir.geometry.vertices {
+        let Some(gap) = vertices.get(vertex.id.as_str()) else {
+            continue;
+        };
+        // A little above the gap, so rounding in the check cannot miss it.
+        if let Some(tolerance) = cadmpeg_ir::scalar::PositiveLength::new(gap * 1.01 + 1e-6) {
+            vertex.tolerance = Some(tolerance);
+            widened += 1;
+        }
+    }
+    (widened, largest)
 }
 
 /// Classify structured findings while the private model is still available.
